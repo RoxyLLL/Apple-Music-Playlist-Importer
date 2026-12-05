@@ -299,15 +299,29 @@ class TestLocalManager(unittest.TestCase):
         self.assertFalse(os.path.exists(file1))
         self.assertFalse(os.path.exists(file2))
 
+    @patch("applemusic.extractors.bilibili_downloader.AUTO_IMPORT_VERIFY_TIMEOUT", 0.05)
     @patch("applemusic.extractors.local_manager.get_apple_music_auto_add_dir")
     def test_import_local_tracks_to_applemusic(self, mock_get_auto_dir):
+        import av
+        import numpy as np
+
         dest_dir = os.path.join(self.test_dir, "auto_add")
         os.makedirs(dest_dir, exist_ok=True)
         mock_get_auto_dir.return_value = dest_dir
 
         file1 = os.path.join(self.test_dir, "song1.mp3")
-        with open(file1, "w", encoding="utf-8") as f:
-            f.write("dummy audio")
+        with av.open(file1, "w", format="mp3") as oc:
+            stream = oc.add_stream("libmp3lame", rate=44100, layout="stereo")
+            samples = np.zeros((2, 1152 * 4), dtype=np.float32)
+            for i in range(0, samples.shape[1], 1152):
+                frame = av.AudioFrame.from_ndarray(
+                    np.ascontiguousarray(samples[:, i:i + 1152]), format="fltp", layout="stereo"
+                )
+                frame.sample_rate = 44100
+                for pkt in stream.encode(frame):
+                    oc.mux(pkt)
+            for pkt in stream.encode():
+                oc.mux(pkt)
 
         success_count, failed = import_local_tracks_to_applemusic([file1])
         self.assertEqual(success_count, 1)

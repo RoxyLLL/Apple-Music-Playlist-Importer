@@ -124,6 +124,8 @@ class MatchingEngine:
                 search_status = "no_match"
             diag = SingleTrackDiagnostics(
                 target_storefront=sf,
+                source_title=source.title,
+                source_artists=source.artists or [],
                 executed_queries=executed_query_records or [],
                 candidates_count=len(scored_candidates),
                 cache_status=cache_status,
@@ -170,6 +172,8 @@ class MatchingEngine:
 
         diag_base = SingleTrackDiagnostics(
             target_storefront=sf,
+            source_title=source.title,
+            source_artists=source.artists or [],
             executed_queries=executed_query_records or [],
             candidates_count=0,
             cache_status=cache_status,
@@ -405,6 +409,8 @@ class MatchingEngine:
                 if dec == DecisionStatus.AUTO_ACCEPT.value:
                     diag = SingleTrackDiagnostics(
                         target_storefront=sf,
+                        source_title=source.title,
+                        source_artists=source.artists or [],
                         executed_queries=executed_query_records,
                         candidates_count=len(scored_isrc),
                         final_decision=dec,
@@ -535,6 +541,8 @@ class MatchingEngine:
                 d_path = best_ident.discovery_path if best_ident else "native_search"
                 diag = SingleTrackDiagnostics(
                     target_storefront=sf,
+                    source_title=source.title,
+                    source_artists=source.artists or [],
                     executed_queries=executed_query_records,
                     candidates_count=len(scored),
                     final_decision=dec,
@@ -768,6 +776,8 @@ class MatchingEngine:
                     ):
                         diag_unavail = SingleTrackDiagnostics(
                             target_storefront=sf,
+                            source_title=source.title,
+                            source_artists=source.artists or [],
                             executed_queries=executed_query_records,
                             candidates_count=0,
                             final_decision="unavailable_in_target_storefront",
@@ -935,6 +945,27 @@ class MatchingEngine:
                     )
                     if dec == DecisionStatus.AUTO_ACCEPT.value:
                         matched = True
+                        diag = SingleTrackDiagnostics(
+                            target_storefront=sf,
+                            source_title=track.title,
+                            source_artists=track.artists or [],
+                            executed_queries=[{
+                                "query": clean_isrc,
+                                "phase": "L0_isrc_batch",
+                                "provenance": "isrc",
+                                "storefront": sf,
+                                "locale": None,
+                                "kind": outcome.kind,
+                                "hits": len(outcome.tracks) if outcome.tracks else 0,
+                            }],
+                            candidates_count=len(scored_isrc),
+                            final_decision=dec,
+                            verification_level=best.evidence.verification_level if best and best.evidence else VerificationLevel.UNVERIFIED.value,
+                            matched_fields=best.evidence.matched_fields if best and best.evidence else ["isrc"],
+                            conflicts=best.evidence.conflicts if best and best.evidence else [],
+                            decision_reasons=["ISRC 批量极速精准匹配", *reasons],
+                            discovery_chain=["isrc_batch_lookup"],
+                        )
                         match_res = SongMatchResult(
                             source_track=track,
                             candidates=scored_isrc[:5],
@@ -943,9 +974,12 @@ class MatchingEngine:
                             score_gap=gap,
                             decision=dec,
                             decision_reasons=["ISRC 批量极速精准匹配", *reasons],
+                            evidence=best.evidence if best else None,
+                            diagnostics=diag,
                             search_status="matched",
                             search_attempts=1,
                             search_failures=[],
+                            discovery_path="isrc_exact",
                         )
                         key_str = ":".join(str(x) for x in k)
                         self.persistent_cache.set_match(sf, key_str, match_res, track=track)

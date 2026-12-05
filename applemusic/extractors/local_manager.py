@@ -8,12 +8,17 @@ import os
 import shutil
 import time
 import logging
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from applemusic.extractors.bilibili_downloader import (
+    _is_readable_audio,
     get_apple_music_auto_add_dir,
     get_backup_download_dir,
+    is_apple_music_importable,
+    normalize_to_apple_m4a,
+    publish_to_apple_music,
     sanitize_filename,
 )
 
@@ -81,11 +86,11 @@ def get_default_local_dirs() -> List[str]:
     return []
 
 
-def list_local_tracks(directory: Optional[str] = None) -> List[Dict[str, Any]]:
+def list_local_tracks(directory: Optional[str] = None, deduplicate: bool = True) -> List[Dict[str, Any]]:
     """
     Scan local Apple Music library directory (or specified directory) for audio files recursively.
     Extracts metadata, duration, file size, and cover availability.
-    Deduplicates tracks by normalized (title, artist) signature.
+    Optionally deduplicates tracks by normalized (title, artist) signature.
     """
     from applemusic.matcher.cleaner import TextCleaner
 
@@ -178,14 +183,15 @@ def list_local_tracks(directory: Optional[str] = None) -> List[Dict[str, Any]]:
                     except Exception as meta_err:
                         logger.debug("读取文件元数据跳过 (%s): %s", fname, meta_err)
 
-                    # Deduplication by (title, artist) signature
-                    clean_t = TextCleaner.clean_title(title).strip().lower() or title.strip().lower()
-                    clean_a = TextCleaner.clean_artist(artist).strip().lower() if artist else ""
-                    track_sig = (clean_t, clean_a)
-                    if track_sig in seen_signatures and clean_t:
-                        logger.debug("跳过重复本地歌曲: %s - %s (%s)", artist, title, abs_path)
-                        continue
-                    seen_signatures.add(track_sig)
+                    # Deduplication by (title, artist) signature if requested
+                    if deduplicate:
+                        clean_t = TextCleaner.clean_title(title).strip().lower() or title.strip().lower()
+                        clean_a = TextCleaner.clean_artist(artist).strip().lower() if artist else ""
+                        track_sig = (clean_t, clean_a)
+                        if track_sig in seen_signatures and clean_t:
+                            logger.debug("跳过重复本地歌曲: %s - %s (%s)", artist, title, abs_path)
+                            continue
+                        seen_signatures.add(track_sig)
 
                     results.append({
                         "file_path": abs_path,
@@ -249,13 +255,19 @@ def update_local_track_metadata(
 
         elif ext == ".mp3":
             from mutagen.easyid3 import EasyID3
+            from mutagen.id3 import ID3, ID3NoHeaderError
             try:
                 tags = EasyID3(file_path)
-            except Exception:
-                from mutagen.id3 import ID3
+            except ID3NoHeaderError:
+                # File has no ID3 tags at all; create initial empty header safely
                 id3 = ID3()
                 id3.save(file_path)
                 tags = EasyID3(file_path)
+            except Exception as mp3_load_err:
+                logger.warning("EasyID3 加载异常 (%s)，回退标准 mutagen.File: %s", file_path, mp3_load_err)
+                if audio.tags is None:
+                    audio.add_tags()
+                tags = audio.tags
 
             if updated_title:
                 tags["title"] = updated_title
@@ -303,10 +315,36 @@ def update_local_track_metadata(
 def batch_delete_local_tracks(file_paths: List[str]) -> Tuple[int, List[str]]:
     """
     Safely delete local audio files from disk.
+    Guards root directories against accidental rmdir.
     Returns (success_count, failed_paths).
     """
     success = 0
     failed = []
+
+    # Protected root directories that must never be removed
+    protected_roots = set()
+    am_dir = get_apple_music_library_media_dir()
+    if am_dir:
+        protected_roots.add(os.path.abspath(am_dir).lower())
+    b_dir = get_backup_download_dir()
+    if b_dir:
+        protected_roots.add(os.path.abspath(b_dir).lower())
+    auto_dir = get_apple_music_auto_add_dir()
+    if auto_dir:
+        protected_roots.add(os.path.abspath(auto_dir).lower())
+    userprofile = os.environ.get("USERPROFILE")
+    if userprofile:
+        protected_roots.add(os.path.abspath(os.path.join(userprofile, "Music")).lower())
+        protected_roots.add(os.path.abspath(userprofile).lower())
+
+    def _safe_rmdir(d: str):
+        if not d:
+            return
+        abs_d = os.path.abspath(d)
+        if abs_d.lower() in protected_roots or os.path.splitdrive(abs_d)[1] in ("\\", "/", ""):
+            return
+        if os.path.isdir(abs_d) and not os.listdir(abs_d):
+            os.rmdir(abs_d)
 
     for fp in file_paths:
         try:
@@ -315,11 +353,9 @@ def batch_delete_local_tracks(file_paths: List[str]) -> Tuple[int, List[str]]:
                 os.remove(fp)
                 success += 1
                 try:
-                    if os.path.isdir(dir_name) and not os.listdir(dir_name):
-                        os.rmdir(dir_name)
-                        parent_dir = os.path.dirname(dir_name)
-                        if os.path.isdir(parent_dir) and not os.listdir(parent_dir):
-                            os.rmdir(parent_dir)
+                    _safe_rmdir(dir_name)
+                    parent_dir = os.path.dirname(dir_name)
+                    _safe_rmdir(parent_dir)
                 except Exception:
                     pass
             else:
@@ -333,24 +369,53 @@ def batch_delete_local_tracks(file_paths: List[str]) -> Tuple[int, List[str]]:
 
 def import_local_tracks_to_applemusic(file_paths: List[str]) -> Tuple[int, List[str]]:
     """
-    Copy local audio files to Apple Music 'Automatically Add to Music' directory.
-    Returns (success_count, failed_paths).
+    Validate/normalize local audio files and copy them to Apple Music's
+    'Automatically Add to Music' directory, verifying none are rejected
+    into 'Not Added'. Returns (success_count, failed_paths).
     """
     auto_dir = get_apple_music_auto_add_dir()
     if not auto_dir or not os.path.isdir(auto_dir):
-        return 0, file_paths
+        return 0, list(file_paths)
 
     success = 0
-    failed = []
+    failed: List[str] = []
 
     for fp in file_paths:
         try:
-            if os.path.isfile(fp):
-                dest = os.path.join(auto_dir, os.path.basename(fp))
-                shutil.copy2(fp, dest)
-                success += 1
-            else:
+            if not os.path.isfile(fp):
                 failed.append(fp)
+                continue
+
+            ok, reason = is_apple_music_importable(fp)
+            if ok:
+                dest = os.path.join(auto_dir, os.path.basename(fp))
+                if os.path.abspath(fp).lower() == os.path.abspath(dest).lower():
+                    success += 1
+                    continue
+                pub = publish_to_apple_music(fp, os.path.basename(fp), auto_dir=auto_dir)
+                if pub.get("auto_imported"):
+                    success += 1
+                else:
+                    logger.warning("Apple Music 导入未成功 (%s): %s", fp, pub.get("error"))
+                    failed.append(fp)
+                continue
+
+            if not _is_readable_audio(fp):
+                logger.warning("本地音频损坏或截断，拒绝导入 (%s): %s", fp, reason)
+                failed.append(fp)
+                continue
+
+            # Readable but non-compliant (e.g. HE-AAC, isom brand, FLAC): transcode staging copy
+            with tempfile.TemporaryDirectory(prefix=".am-normalize-") as tmp_dir:
+                stem = os.path.splitext(os.path.basename(fp))[0]
+                normalized_path = os.path.join(tmp_dir, f"{stem}.m4a")
+                normalize_to_apple_m4a(fp, normalized_path)
+                pub = publish_to_apple_music(normalized_path, f"{stem}.m4a", auto_dir=auto_dir)
+                if pub.get("auto_imported"):
+                    success += 1
+                else:
+                    logger.warning("转码后导入 Apple Music 失败 (%s): %s", fp, pub.get("error"))
+                    failed.append(fp)
         except Exception as e:
             logger.error("复制到 Apple Music 导入目录失败 (%s): %s", fp, e)
             failed.append(fp)

@@ -49,8 +49,8 @@ class SpotifyExtractor(BaseExtractor):
                     
                     tracks = []
                     for t in track_list:
-                        raw_title = t.get("title", "").strip()
-                        raw_artists = t.get("subtitle", "").strip()
+                        raw_title = (t.get("title") or "").strip()
+                        raw_artists = (t.get("subtitle") or "").strip()
                         artists = [a.strip() for a in raw_artists.split(",") if a.strip()]
                         tracks.append(Track(
                             title=raw_title,
@@ -117,13 +117,17 @@ class SpotifyExtractor(BaseExtractor):
                 t = item.get("track")
                 if not t:
                     continue
-                artists = [a["name"] for a in t.get("artists", []) if a.get("name")]
+                artists = [a["name"] for a in t.get("artists", []) if isinstance(a, dict) and a.get("name")]
+                album_obj = t.get("album") or {}
+                album_name = album_obj.get("name") if isinstance(album_obj, dict) else None
+                ext_ids = t.get("external_ids") or {}
+                isrc_val = ext_ids.get("isrc") if isinstance(ext_ids, dict) else None
                 tracks.append(Track(
-                    title=t.get("name", "").strip(),
+                    title=(t.get("name") or "").strip(),
                     artists=artists,
-                    album=t.get("album", {}).get("name"),
+                    album=album_name,
                     duration_ms=t.get("duration_ms"),
-                    isrc=t.get("external_ids", {}).get("isrc"),
+                    isrc=isrc_val,
                     original_id=t.get("id"),
                     source="spotify",
                 ))

@@ -3,6 +3,7 @@ QQ Music (QQ音乐) playlist extractor.
 """
 
 import re
+import json
 from typing import Optional
 import requests
 
@@ -54,12 +55,24 @@ class QQMusicExtractor(BaseExtractor):
             "notice": 0,
             "platform": "yqq",
             "needNewCode": 0,
+            "song_begin": 0,
+            "song_num": 100,
         }
         headers = dict(self.HEADERS)
         headers["Referer"] = f"https://y.qq.com/n/ryqq/playlist/{disstid}"
 
-        resp = requests.get(url, params=params, headers=headers, timeout=15)
-        data = resp.json()
+        def _fetch_page(p_params):
+            resp = requests.get(url, params=p_params, headers=headers, timeout=15)
+            try:
+                return resp.json()
+            except Exception:
+                raw_text = getattr(resp, "text", "") or ""
+                text = raw_text.strip() if isinstance(raw_text, str) else ""
+                if text.startswith("jsonCallback(") and text.endswith(")"):
+                    text = text[len("jsonCallback("):-1]
+                return json.loads(text)
+
+        data = _fetch_page(params)
 
         cdlist = data.get("cdlist", [])
         if not cdlist:
@@ -69,8 +82,30 @@ class QQMusicExtractor(BaseExtractor):
         pl_name = cd.get("dissname", f"QQ音乐歌单_{disstid}")
         pl_desc = cd.get("desc")
         pl_cover = cd.get("logo")
+        total_song_num = cd.get("total_song_num") or len(cd.get("songlist", []))
 
-        raw_songs = cd.get("songlist", [])
+        raw_songs = list(cd.get("songlist", []))
+        warnings = []
+
+        # Pagination for large playlists
+        max_songs = 3000
+        while len(raw_songs) < total_song_num and len(raw_songs) < max_songs:
+            page_params = dict(params)
+            page_params["song_begin"] = len(raw_songs)
+            page_params["song_num"] = min(100, total_song_num - len(raw_songs))
+            try:
+                page_data = _fetch_page(page_params)
+                page_cdlist = page_data.get("cdlist", [])
+                if not page_cdlist:
+                    break
+                new_items = page_cdlist[0].get("songlist", [])
+                if not new_items:
+                    break
+                raw_songs.extend(new_items)
+            except Exception as e:
+                warnings.append(f"获取 QQ 音乐分页曲目异常: {e}，已返回已获取的 {len(raw_songs)} 首歌曲。")
+                break
+
         tracks = []
         for s in raw_songs:
             singers = [a["name"].strip() for a in s.get("singer", []) if isinstance(a, dict) and a.get("name")]
@@ -108,6 +143,8 @@ class QQMusicExtractor(BaseExtractor):
             cover_url=pl_cover,
             source=self.source_name,
             tracks=tracks,
+            total_expected=total_song_num,
+            warnings=warnings,
         )
 
     def _resolve_disstid(self, source_input: str) -> Optional[str]:
@@ -116,10 +153,12 @@ class QQMusicExtractor(BaseExtractor):
         if s.isdigit() and len(s) >= 8:
             return s
 
-        if "c6.y.qq.com" in s or "y.qq.com" in s:
-            if "c6.y.qq.com" in s:
+        if "c6.y.qq.com" in s or "y.qq.com" in s or "qq.com" in s:
+            if "c6.y.qq.com" in s or "fcgi-bin" in s:
                 try:
-                    res = requests.head(s, allow_redirects=True, headers=self.HEADERS, timeout=10)
+                    url_m = re.search(r"https?://[^\s\"'<>]+", s)
+                    target_url = url_m.group(0) if url_m else s
+                    res = requests.head(target_url, allow_redirects=True, headers=self.HEADERS, timeout=10)
                     s = res.url
                 except Exception:
                     pass

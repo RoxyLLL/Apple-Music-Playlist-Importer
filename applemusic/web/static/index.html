@@ -1687,7 +1687,7 @@
         <div class="space-y-3 max-h-96 overflow-y-auto text-xs">
           <!-- Metadata Table -->
           <div class="grid grid-cols-2 gap-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200/60 font-mono text-[11px]">
-            <div><span class="text-neutral-400">应用版本:</span> {{ (diagnosticsModalItem.diagnostics && diagnosticsModalItem.diagnostics.app_version) || '2.0.11' }}</div>
+            <div><span class="text-neutral-400">应用版本:</span> {{ (diagnosticsModalItem.diagnostics && diagnosticsModalItem.diagnostics.app_version) || '2.0.12' }}</div>
             <div><span class="text-neutral-400">构建标识:</span> {{ (diagnosticsModalItem.diagnostics && diagnosticsModalItem.diagnostics.build_id) || 'unknown' }}</div>
             <div><span class="text-neutral-400">匹配规则版本:</span> {{ (diagnosticsModalItem.evidence && diagnosticsModalItem.evidence.rule_version) || (diagnosticsModalItem.diagnostics && diagnosticsModalItem.diagnostics.rule_version) || '2026.10.v7.5' }}</div>
             <div><span class="text-neutral-400">别名库版本:</span> {{ (diagnosticsModalItem.evidence && diagnosticsModalItem.evidence.alias_version) || (diagnosticsModalItem.diagnostics && diagnosticsModalItem.diagnostics.alias_version) || '2026.10.v7.2' }}</div>
@@ -2413,7 +2413,7 @@
         const modalCandidates = ref([]);
         const modalSearchQuery = ref('');
         const diagnosticsModalItem = ref(null);
-        const appVersion = computed(() => (config.value && config.value.version) || 'v2.0.11');
+        const appVersion = computed(() => (config.value && config.value.version) || 'v2.0.12');
 
         // Fetch user config on start
         const fetchConfig = async () => {
@@ -3714,9 +3714,12 @@
         });
 
         const bilibiliSearchQuery = ref('');
+        let bilibiliSearchRequestId = 0;
 
         const searchBilibiliManual = async () => {
-          if (!bilibiliSearchQuery.value.trim() || bilibiliSearching.value) return;
+          if (!bilibiliSearchQuery.value.trim() || !bilibiliModalItem.value) return;
+          const currentItem = bilibiliModalItem.value;
+          const reqId = ++bilibiliSearchRequestId;
           bilibiliCandidates.value = [];
           bilibiliSearching.value = true;
           try {
@@ -3730,13 +3733,17 @@
               })
             });
             const data = await res.json();
+            if (reqId !== bilibiliSearchRequestId || bilibiliModalItem.value !== currentItem) return;
             if (data.success) {
               bilibiliCandidates.value = data.candidates || [];
             }
           } catch (e) {
+            if (reqId !== bilibiliSearchRequestId || bilibiliModalItem.value !== currentItem) return;
             console.error('B站检索异常:', e);
           } finally {
-            bilibiliSearching.value = false;
+            if (reqId === bilibiliSearchRequestId) {
+              bilibiliSearching.value = false;
+            }
           }
         };
 
@@ -3745,6 +3752,7 @@
           bilibiliCandidates.value = [];
           const query = `${item.source_track.title} ${(item.source_track.artists && item.source_track.artists[0]) || ''}`.trim();
           bilibiliSearchQuery.value = query;
+          const reqId = ++bilibiliSearchRequestId;
           bilibiliSearching.value = true;
           try {
             const res = await fetch('/api/bilibili/search', {
@@ -3757,13 +3765,17 @@
               })
             });
             const data = await res.json();
+            if (reqId !== bilibiliSearchRequestId || bilibiliModalItem.value !== item) return;
             if (data.success) {
               bilibiliCandidates.value = data.candidates || [];
             }
           } catch (e) {
+            if (reqId !== bilibiliSearchRequestId || bilibiliModalItem.value !== item) return;
             console.error('B站检索异常:', e);
           } finally {
-            bilibiliSearching.value = false;
+            if (reqId === bilibiliSearchRequestId) {
+              bilibiliSearching.value = false;
+            }
           }
         };
 
@@ -3772,14 +3784,16 @@
           bilibiliDownloading.value = true;
           downloadingBvid.value = cand.bvid;
           try {
+            const srcTrack = bilibiliModalItem.value.source_track;
+            const artistStr = (srcTrack.artists && srcTrack.artists.join(' / ')) || srcTrack.artist_str || '';
             const res = await fetch('/api/bilibili/download', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 bvid: cand.bvid,
-                title: bilibiliModalItem.value.source_track.title,
-                artist: bilibiliModalItem.value.source_track.artists.join(' / '),
-                album: bilibiliModalItem.value.source_track.album || '',
+                title: srcTrack.title,
+                artist: artistStr,
+                album: srcTrack.album || '',
                 cover_url: cand.pic || '',
                 auto_import: true
               })
@@ -5106,6 +5120,7 @@
           triggerBatchRematch,
           stopRematch,
           rematchSingleTrack,
+          fetchConfig,
           saveConfig,
           testAndSaveToken,
           triggerAutoLogin,

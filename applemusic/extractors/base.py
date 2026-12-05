@@ -24,12 +24,39 @@ class BaseExtractor(ABC):
         pass
 
 
+class FallbackExtractor(BaseExtractor):
+    """Tries primary extractor first; falls back to secondary extractor if primary fails."""
+
+    def __init__(self, primary: BaseExtractor, fallback: BaseExtractor):
+        self.primary = primary
+        self.fallback = fallback
+        self.source_name = f"{primary.source_name} / {fallback.source_name}"
+
+    def can_handle(self, source_input: str) -> bool:
+        return self.primary.can_handle(source_input) or self.fallback.can_handle(source_input)
+
+    def extract(self, source_input: str) -> Playlist:
+        try:
+            return self.primary.extract(source_input)
+        except Exception as primary_err:
+            try:
+                return self.fallback.extract(source_input)
+            except Exception:
+                raise primary_err
+
+
 def get_extractor_for(source_input: str) -> Optional[BaseExtractor]:
     """Factory function to auto-detect and instantiate the appropriate extractor."""
     from applemusic.extractors.netease import NetEaseExtractor
     from applemusic.extractors.qqmusic import QQMusicExtractor
     from applemusic.extractors.spotify import SpotifyExtractor
     from applemusic.extractors.local_file import LocalFileExtractor
+
+    s = source_input.strip()
+
+    # Ambiguous purely numeric ID: try NetEase first, fallback to QQ Music
+    if s.isdigit() and len(s) >= 6:
+        return FallbackExtractor(NetEaseExtractor(), QQMusicExtractor())
 
     extractors = [
         NetEaseExtractor(),
@@ -39,7 +66,7 @@ def get_extractor_for(source_input: str) -> Optional[BaseExtractor]:
     ]
 
     for ext in extractors:
-        if ext.can_handle(source_input.strip()):
+        if ext.can_handle(s):
             return ext
 
     return None

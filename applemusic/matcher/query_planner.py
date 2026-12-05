@@ -31,12 +31,6 @@ class QueryPlanner:
     RETRY_TOTAL_BUDGET = 6
 
     @classmethod
-    def plan_deep_retry(cls, source: Track, max_budget: int = 6) -> List[PlannedQuery]:
-        """Deep retry queries: up to max_budget."""
-        all_q = cls.plan_queries(source)
-        return all_q[:max_budget]
-
-    @classmethod
     def clean_query_text(cls, text: str) -> str:
         """Strip brackets, book marks, and excess spaces for Apple Music search."""
         if not text:
@@ -389,7 +383,7 @@ class QueryPlanner:
         return candidates[:cls.FIRST_ROUND_BUDGET]
 
     @classmethod
-    def plan_deep_retry(cls, source: Track, target_storefront: str = "cn", max_budget: int = MAX_CATALOG_BUDGET) -> List[PlannedQuery]:
+    def plan_deep_retry(cls, source: Track, target_storefront: str = "cn", max_budget: int = RETRY_TOTAL_BUDGET) -> List[PlannedQuery]:
         """Deep retry queries: up to max_budget."""
         all_q = cls.plan_queries(source, target_storefront=target_storefront)
         return all_q[:max_budget]

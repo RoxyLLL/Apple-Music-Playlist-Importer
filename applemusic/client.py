@@ -116,7 +116,8 @@ class AdaptiveRateLimiter:
                 if self._circuit_broken and now >= self.circuit_break_until:
                     self._circuit_broken = False
                     self.consecutive_429 = 0
-                cooldown = max(self.global_pause_until - now, self.circuit_break_until - now, 0.0)
+                cb_wait = (self.circuit_break_until - now) if self._circuit_broken else 0.0
+                cooldown = max(self.global_pause_until - now, cb_wait, 0.0)
                 if cooldown <= 0.0:
                     break
             if (time.time() - start) + cooldown > timeout:
@@ -209,6 +210,8 @@ class AdaptiveRateLimiter:
         with self._lock:
             self.consecutive_429 = 0
             self._circuit_broken = False
+            self.circuit_break_until = 0.0
+            self.global_pause_until = 0.0
 
     on_success = record_success
 
@@ -229,7 +232,8 @@ class AdaptiveRateLimiter:
             if self._circuit_broken and now >= self.circuit_break_until:
                 self._circuit_broken = False
                 self.consecutive_429 = 0
-            cooldown = max(self.global_pause_until - now, self.circuit_break_until - now, 0.0)
+            cb_wait = (self.circuit_break_until - now) if self._circuit_broken else 0.0
+            cooldown = max(self.global_pause_until - now, cb_wait, 0.0)
             return (cooldown > 0.0, cooldown)
 
     def cooldown_remaining(self) -> float:
@@ -381,6 +385,7 @@ class AppleMusicClient:
         with self._in_flight_lock:
             count = len(self._catalog_cache)
             self._catalog_cache.clear()
+            self._in_flight_results.clear()
             return count
 
     def clear_local_search_cache(self) -> Dict[str, Any]:
@@ -615,8 +620,8 @@ class AppleMusicClient:
         Delegates directly to search_by_isrc_batch for unified caching and rate limiting.
         """
         clean_isrc = isrc.strip().upper() if isrc else ""
-        if not clean_isrc:
-            return CatalogSearchOutcome(kind="no_hits", safe_message="ISRC 参数为空")
+        if not clean_isrc or len(clean_isrc) < 8:
+            return CatalogSearchOutcome(kind="no_hits", safe_message="ISRC 参数为空或格式无效")
 
         batch_res = self.search_by_isrc_batch([clean_isrc], storefront=storefront, retries=retries)
         return batch_res.get(
@@ -765,6 +770,7 @@ class AppleMusicClient:
             else:
                 event = threading.Event()
                 self._in_flight_events[cache_key] = event
+                self._in_flight_results.pop(cache_key, None)
                 is_initiator = True
 
         if wait_event:
@@ -920,6 +926,11 @@ class AppleMusicClient:
                 with self._in_flight_lock:
                     if last_outcome:
                         self._in_flight_results[cache_key] = last_outcome
+                        if len(self._in_flight_results) > 200:
+                            oldest_key = next(iter(self._in_flight_results))
+                            self._in_flight_results.pop(oldest_key, None)
+                    else:
+                        self._in_flight_results.pop(cache_key, None)
                     event = self._in_flight_events.pop(cache_key, None)
                     if event:
                         event.set()
@@ -1614,27 +1625,36 @@ class AppleMusicClient:
         for i in range(0, len(track_ids), batch_size):
             batch = track_ids[i : i + batch_size]
             url = f"{self.AMP_API_URL}/me/library/playlists/{playlist_id}/tracks"
-            params = {"mode": "all", "ids[songs]": ",".join(batch)}
-            try:
-                resp = self.session.delete(url, headers=headers, params=params, timeout=15)
-                if resp.status_code in (200, 204):
-                    deleted_count += len(batch)
-                elif resp.status_code in (401, 403):
-                    logger.warning("删除歌单曲目失败: HTTP %d (上游认证失败)", resp.status_code)
-                    raise PermissionError(f"Apple Music 认证失效 (HTTP {resp.status_code})：Token 已过期或无效，请重新登录")
-                else:
-                    logger.warning(
-                        "删除歌单曲目失败 (批次 %d): HTTP %d - %s",
-                        i // batch_size + 1,
-                        resp.status_code,
-                        resp.text[:120],
-                    )
-                    failed_ids.extend(batch)
-            except PermissionError:
-                raise
-            except Exception as e:
-                logger.error("删除歌单曲目异常: %s", e)
-                failed_ids.extend(batch)
+            lib_ids = [str(tid) for tid in batch if str(tid).startswith("i.")]
+            cat_ids = [str(tid) for tid in batch if not str(tid).startswith("i.")]
+            sub_batches = []
+            if cat_ids:
+                sub_batches.append(("ids[songs]", cat_ids))
+            if lib_ids:
+                sub_batches.append(("ids[library-songs]", lib_ids))
+
+            for param_key, sub_ids in sub_batches:
+                params = {"mode": "all", param_key: ",".join(sub_ids)}
+                try:
+                    resp = self.session.delete(url, headers=headers, params=params, timeout=15)
+                    if resp.status_code in (200, 204):
+                        deleted_count += len(sub_ids)
+                    elif resp.status_code in (401, 403):
+                        logger.warning("删除歌单曲目失败: HTTP %d (上游认证失败)", resp.status_code)
+                        raise PermissionError(f"Apple Music 认证失效 (HTTP {resp.status_code})：Token 已过期或无效，请重新登录")
+                    else:
+                        logger.warning(
+                            "删除歌单曲目失败 (批次 %d): HTTP %d - %s",
+                            i // batch_size + 1,
+                            resp.status_code,
+                            resp.text[:120],
+                        )
+                        failed_ids.extend(sub_ids)
+                except PermissionError:
+                    raise
+                except Exception as e:
+                    logger.error("删除歌单曲目异常: %s", e)
+                    failed_ids.extend(sub_ids)
 
             if i + batch_size < len(track_ids):
                 time.sleep(0.3)

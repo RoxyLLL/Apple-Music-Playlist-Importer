@@ -110,8 +110,16 @@ class BrowserTokenCapturer:
         """Forcefully terminate and clean up browser process if still running."""
         if self.proc and self.proc.poll() is None:
             try:
-                self.proc.terminate()
-                self.proc.wait(timeout=1.5)
+                if sys.platform == "win32":
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(self.proc.pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                else:
+                    self.proc.terminate()
+                    self.proc.wait(timeout=1.5)
             except Exception:
                 try:
                     self.proc.kill()
@@ -134,7 +142,16 @@ class BrowserTokenCapturer:
                     async def _send_close():
                         async with websockets.connect(ws_url, timeout=2.0) as ws:
                             await ws.send(json.dumps({"id": 9999, "method": "Browser.close"}))
-                    asyncio.run(_send_close())
+
+                    try:
+                        loop = asyncio.get_running_loop()
+                    except RuntimeError:
+                        loop = None
+
+                    if loop and loop.is_running():
+                        asyncio.run_coroutine_threadsafe(_send_close(), loop)
+                    else:
+                        asyncio.run(_send_close())
         except Exception:
             pass
         self._force_cleanup_proc()
@@ -143,7 +160,15 @@ class BrowserTokenCapturer:
         """Prepare profile directory and cleanly handle any lock conflicts."""
         self.base_profile_dir.mkdir(parents=True, exist_ok=True)
         self.profile_dir = str(self.base_profile_dir)
-        
+
+        # Clean up any leftover temporary fallback profile directories from previous sessions
+        try:
+            for p in self.base_profile_dir.parent.glob("browser_profile_*"):
+                if p.is_dir() and p != self.base_profile_dir:
+                    shutil.rmtree(p, ignore_errors=True)
+        except Exception:
+            pass
+
         # If CDP port is already alive from an existing Edge instance, reuse it directly!
         if self._check_cdp_alive():
             return
@@ -292,13 +317,18 @@ class BrowserTokenCapturer:
                             return None
 
                         # Query all cookies across all domains in browser profile
-                        req = {"id": msg_id, "method": "Storage.getCookies"}
+                        req_id = msg_id
+                        req = {"id": req_id, "method": "Storage.getCookies"}
                         msg_id += 1
                         try:
                             await ws.send(json.dumps(req))
-                            resp_text = await asyncio.wait_for(ws.recv(), timeout=3.0)
-                            resp_data = json.loads(resp_text)
-                            cookies = resp_data.get("result", {}).get("cookies", [])
+                            cookies = []
+                            for _ in range(5):
+                                resp_text = await asyncio.wait_for(ws.recv(), timeout=2.5)
+                                resp_data = json.loads(resp_text)
+                                if resp_data.get("id") == req_id:
+                                    cookies = resp_data.get("result", {}).get("cookies", [])
+                                    break
                             
                             for c in cookies:
                                 domain = c.get("domain", "").strip().lower()

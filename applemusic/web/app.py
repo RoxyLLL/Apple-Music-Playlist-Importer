@@ -938,10 +938,13 @@ async def api_bilibili_download(req: BilibiliDownloadRequest):
         auto_import_to_apple_music=req.auto_import if req.auto_import is not None else True,
     )
     if result.get("success") and client.config.is_authorized():
-        lib_id = client.find_library_song_id(req.title, req.artist or "")
-        if lib_id:
-            result["lib_id"] = lib_id
-            result["already_in_library"] = True
+        try:
+            lib_id = await asyncio.to_thread(client.find_library_song_id, req.title, req.artist or "")
+            if lib_id:
+                result["lib_id"] = lib_id
+                result["already_in_library"] = True
+        except Exception as e:
+            logger.warning("检查新下载音源资料库状态失败: %s", e)
     return result
 
 
@@ -1151,13 +1154,14 @@ async def api_bilibili_open_folder():
     os.makedirs(target_dir, exist_ok=True)
     norm_path = os.path.normpath(target_dir)
     try:
-        subprocess.Popen(f'explorer.exe "{norm_path}"', shell=True)
-    except Exception:
-        pass
-    try:
-        os.startfile(norm_path)
-    except Exception:
-        pass
+        if hasattr(os, "startfile"):
+            os.startfile(norm_path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", norm_path])
+        else:
+            subprocess.Popen(["xdg-open", norm_path])
+    except Exception as e:
+        logger.warning("打开目录失败 (%s): %s", norm_path, e)
     return {"success": True, "path": norm_path}
 
 
@@ -1395,13 +1399,14 @@ async def api_open_local_music_folder(directory: Optional[str] = None):
     os.makedirs(target_dir, exist_ok=True)
     norm_path = os.path.normpath(target_dir)
     try:
-        subprocess.Popen(f'explorer.exe "{norm_path}"', shell=True)
-    except Exception:
-        pass
-    try:
-        os.startfile(norm_path)
-    except Exception:
-        pass
+        if hasattr(os, "startfile"):
+            os.startfile(norm_path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", norm_path])
+        else:
+            subprocess.Popen(["xdg-open", norm_path])
+    except Exception as e:
+        logger.warning("打开目录失败 (%s): %s", norm_path, e)
     return {"success": True, "path": norm_path}
 
 

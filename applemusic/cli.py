@@ -296,17 +296,22 @@ def sync_playlist(
         console.print("操作已取消。")
         raise typer.Exit(0)
 
-    with console.status(f"[bold green]正在 Apple Music 资料库中创建新歌单 \"{target_name}\"...[/bold green]"):
-        playlist_id = client.create_playlist(name=target_name, description=f"导入自 {playlist.name} ({extractor.source_name})")
+    try:
+        with console.status(f"[bold green]正在 Apple Music 资料库中创建新歌单 \"{target_name}\"...[/bold green]"):
+            playlist_id = client.create_playlist(name=target_name, description=f"导入自 {playlist.name} ({extractor.source_name})")
 
-    if not playlist_id:
-        console.print("[bold red]创建歌单失败，请检查网络或授权 Token。[/bold red]")
+        if not playlist_id:
+            console.print("[bold red]创建歌单失败，请检查网络或授权 Token。[/bold red]")
+            raise typer.Exit(1)
+
+        console.print(f"[bold green]✓ 歌单创建成功！[/bold green] (ID: {playlist_id})")
+
+        with console.status(f"[bold green]正在批量添加 {len(matched_tracks_to_add)} 首曲目至歌单...[/bold green]"):
+            added_count, failed_ids = client.add_tracks_to_playlist(playlist_id, matched_tracks_to_add)
+    except PermissionError as e:
+        console.print(f"\n[bold red]Apple Music 授权失效或无写入权限：[/bold red] {e}")
+        console.print("请运行 [bold cyan]python -m applemusic.cli login[/bold cyan] 或 [bold cyan]python -m applemusic.cli config[/bold cyan] 重新授权。\n")
         raise typer.Exit(1)
-
-    console.print(f"[bold green]✓ 歌单创建成功！[/bold green] (ID: {playlist_id})")
-
-    with console.status(f"[bold green]正在批量添加 {len(matched_tracks_to_add)} 首曲目至歌单...[/bold green]"):
-        added_count, failed_ids = client.add_tracks_to_playlist(playlist_id, matched_tracks_to_add)
 
     console.print(
         Panel.fit(

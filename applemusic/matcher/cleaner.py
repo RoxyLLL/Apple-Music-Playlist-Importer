@@ -807,8 +807,13 @@ class TextCleaner:
                         version_tags.append(tag)
                     cleaned = re.sub(pat, "", cleaned, flags=re.IGNORECASE).strip()
 
+        # Ambiguous standalone instrument or generic nouns that must NOT be stripped without punctuation or parentheses
+        ambiguous_standalone = {"guitar", "piano", "version", "吉他", "钢琴"}
+
         for v_tag, keywords in VERSION_MAP.items():
             for kw in keywords:
+                if kw.lower().strip(" .") in ambiguous_standalone:
+                    continue
                 pat = rf"\s+{re.escape(kw)}$"
                 if re.search(pat, cleaned, flags=re.IGNORECASE):
                     if v_tag not in version_tags:

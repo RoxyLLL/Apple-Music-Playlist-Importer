@@ -552,6 +552,9 @@ KANJI_TO_ROMAJI_COMPOUNDS: List[tuple] = [
     ("桜", "sakura"),
 ]
 
+# Ensure longest compound words are matched first to prevent substring collisions
+KANJI_TO_ROMAJI_COMPOUNDS.sort(key=lambda x: len(x[0]), reverse=True)
+
 
 # Comprehensive On'yomi and Kun'yomi multi-readings for common Japanese music kanji
 KANJI_MULTI_READINGS: Dict[str, List[str]] = {

@@ -45,7 +45,7 @@ class CandidateIdentity:
         clean_isrc = (self.track.isrc or "").strip().upper()
         if clean_isrc:
             # Add version fingerprint to distinguish live / remix / language versions with same ISRC
-            v_tag = TextCleaner.extract_version_tag(self.track.title) or "orig"
+            v_tag = parsed_title.version_tags[0] if parsed_title.version_tags else "orig"
             return f"isrc:{clean_isrc}:{v_tag}:{lang_ver}"
 
         norm_t = TextCleaner.clean_title(self.track.title).lower()

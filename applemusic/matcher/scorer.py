@@ -1417,7 +1417,8 @@ class TrackScorer:
         # 6. Title score >= 0.80
         # 7. Version score >= 0.0
         has_artist = bool(source.artists)
-        artist_ok = best.artist_score >= 0.70 if has_artist else False
+        is_isrc_exact = bool(best.evidence and best.evidence.evidence_type == "isrc")
+        artist_ok = (best.artist_score >= 0.70) if has_artist else is_isrc_exact
         title_ok = best.title_score >= 0.80
         version_ok = best.version_score >= 0.0
         is_strong = bool(best.evidence and best.evidence.verification_level == VerificationLevel.STRONG.value)

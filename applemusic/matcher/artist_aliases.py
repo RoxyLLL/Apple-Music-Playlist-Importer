@@ -72,7 +72,7 @@ ARTIST_GROUPS: List[Set[str]] = [
     {"落日飞车", "sunset rollercoaster"},
     {"新裤子", "new pants"},
     {"二手玫瑰", "second hand rose"},
-    {"万能青年旅店", "omnnipotent youth society"},
+    {"万能青年旅店", "omnipotent youth society"},
     {"房东的猫", "the landlady's cat"},
     {"痛仰乐队", "miserable faith"},
     {"海龟先生", "mr. turtle"},

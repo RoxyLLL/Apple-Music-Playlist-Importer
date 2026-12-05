@@ -56,11 +56,11 @@ class NetEaseExtractor(BaseExtractor):
         pl_desc = pl_info.get("description")
         pl_cover = pl_info.get("coverImgUrl")
 
-        track_ids = [str(x["id"]) for x in pl_info.get("trackIds", [])]
+        track_ids = [str(x["id"]) for x in pl_info.get("trackIds", []) if isinstance(x, dict) and x.get("id") is not None]
         if not track_ids:
             # Fallback to direct tracks array if trackIds is empty
             direct_tracks = pl_info.get("tracks", [])
-            track_ids = [str(x["id"]) for x in direct_tracks]
+            track_ids = [str(x["id"]) for x in direct_tracks if isinstance(x, dict) and x.get("id") is not None]
 
         # 2. Batch fetch full song details (up to 1000 songs)
         warnings = []
@@ -86,12 +86,15 @@ class NetEaseExtractor(BaseExtractor):
         if s.isdigit():
             return s
 
-        # Check if short link 163cn.tv
-        if "163cn.tv" in s or "music.163.com" in s:
+        # Check if text contains 163cn.tv or music.163.com link
+        if "163cn.tv" in s or "music.163.com" in s or "163.com" in s:
             if "163cn.tv" in s:
                 try:
+                    # Extract clean URL from text
+                    url_m = re.search(r"https?://[^\s\"'<>]+", s)
+                    target_url = url_m.group(0) if url_m else s
                     # Follow redirect
-                    res = requests.head(s, allow_redirects=True, headers=self.HEADERS, timeout=10)
+                    res = requests.head(target_url, allow_redirects=True, headers=self.HEADERS, timeout=10)
                     s = res.url
                 except Exception:
                     pass
@@ -100,7 +103,7 @@ class NetEaseExtractor(BaseExtractor):
             m = re.search(r"id=(\d+)", s)
             if m:
                 return m.group(1)
-            # Match /playlist/123456
+            # Match /playlist/123456 or playlist?id=123456
             m2 = re.search(r"/playlist/(\d+)", s)
             if m2:
                 return m2.group(1)

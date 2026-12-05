@@ -780,7 +780,8 @@ class PersistentCache:
 
         sf = (storefront or "cn").lower()
         now = time.time()
-        ttl = TTL_MATCH_AUTO_ACCEPT
+        # User confirmed records are strictly preserved for a very long time (10 years)
+        ttl = 3650 * 86400 if match_result.decision == "user_confirmed" else TTL_MATCH_AUTO_ACCEPT
         expires_at = now + ttl
 
         # Collect all index keys to persist
@@ -861,7 +862,10 @@ class PersistentCache:
                 with conn:
                     cur1 = conn.execute("DELETE FROM catalog_cache WHERE expires_at <= ?", (now,))
                     cat_deleted = cur1.rowcount
-                    cur2 = conn.execute("DELETE FROM match_cache WHERE expires_at <= ?", (now,))
+                    cur2 = conn.execute(
+                        "DELETE FROM match_cache WHERE expires_at <= ? AND decision != 'user_confirmed'",
+                        (now,),
+                    )
                     mat_deleted = cur2.rowcount
         except Exception as e:
             logger.debug("Failed to clear expired cache: %s", e)
