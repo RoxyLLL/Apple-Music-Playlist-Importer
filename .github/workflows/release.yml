@@ -2,6 +2,8 @@ name: Build and Release
 
 on:
   push:
+    branches:
+      - 'ci/windows-numpy'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -29,6 +31,9 @@ jobs:
           pip install -r requirements.txt
           pip install "httpx>=0.23.0"
 
+      - name: Install audio fixture test dependency
+        run: python -m pip install "numpy>=1.26,<3"
+
       - name: Install browser for UI tests
         run: python -m playwright install chromium
 
@@ -36,9 +41,13 @@ jobs:
         run: |
           pytest -q
 
+      - name: Remove test-only NumPy before packaging
+        run: python -m pip uninstall -y numpy
+
       - name: Build Single-File EXE
         run: |
           python build_exe.py
+          if (-not (Test-Path -LiteralPath AppleMusicImporter.exe -PathType Leaf)) { throw 'Windows EXE was not generated' }
 
       - name: Release and Upload EXE
         uses: softprops/action-gh-release@v2
