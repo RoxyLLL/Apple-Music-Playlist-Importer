@@ -1,0 +1,63 @@
+name: Publish existing v2.0.12
+
+on:
+  push:
+    branches: ['release/v2.0.12']
+    paths: ['.github/workflows/publish-v2.0.12.yml']
+
+concurrency: publish-existing-v2-0-12
+
+jobs:
+  publish:
+    if: github.repository == 'RoxyLLL/Apple-Music-Playlist-Importer' && github.ref == 'refs/heads/release/v2.0.12'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: v2.0.12
+      EXPECTED_SOURCE: cedb837f83f2c108190d08e56cc2e962f38c9264
+      EXPECTED_TAG_OBJECT: 1e18cd06a59ebcee2d8f3df71274afca2c6294ce
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify original tag and unchanged application source
+        run: |
+          $tagRef = "refs/tags/$env:RELEASE_TAG"
+          if ((git rev-parse $tagRef) -ne $env:EXPECTED_TAG_OBJECT) { throw 'Unexpected release tag object' }
+          if ((git rev-parse "$tagRef^{commit}") -ne $env:EXPECTED_SOURCE) { throw 'Unexpected release source commit' }
+          git diff --exit-code $env:EXPECTED_SOURCE HEAD -- . ':(exclude).github/workflows/release.yml' ':(exclude).github/workflows/publish-v2.0.12.yml' ':(exclude)tests/test_desktop_lifecycle.py'
+          if ($LASTEXITCODE -ne 0) { throw 'Application source differs from the existing tag' }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller pytest beautifulsoup4 playwright 'httpx>=0.23.0' 'numpy>=1.26,<3'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install browser for UI tests
+        run: python -m playwright install chromium
+      - name: Run full test suite
+        run: pytest -q
+      - name: Package exact tagged source
+        run: |
+          python -m pip uninstall -y numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout --detach $env:EXPECTED_SOURCE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python build_exe.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath AppleMusicImporter.exe -PathType Leaf)) { throw 'Windows EXE was not generated' }
+          Get-FileHash -Algorithm SHA256 AppleMusicImporter.exe
+      - name: Publish v2.0.12 with the Windows EXE
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $remoteTagObject = gh api "repos/$env:GH_REPO/git/ref/tags/$env:RELEASE_TAG" --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0 -or $remoteTagObject -ne $env:EXPECTED_TAG_OBJECT) { throw 'Remote tag changed; refusing to publish' }
+          gh release create $env:RELEASE_TAG AppleMusicImporter.exe --verify-tag --generate-notes --title 'Apple Music Playlist Importer v2.0.12' --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
