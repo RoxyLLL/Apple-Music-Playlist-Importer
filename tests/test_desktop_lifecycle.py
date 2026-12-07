@@ -154,21 +154,36 @@ def test_actual_isolated_edge_exits_after_its_last_page_closes(tmp_path):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
-        deadline = time.monotonic() + 15
-        while not (profile / "DevToolsActivePort").exists():
-            if process.poll() is not None or time.monotonic() > deadline:
-                pytest.fail("Isolated headless Edge did not start its debug endpoint")
+        # The port file can appear before Edge serves DevTools or creates its page.
+        deadline = time.monotonic() + 30
+        last_error = "DevTools port file not ready"
+        while (remaining := deadline - time.monotonic()) > 0:
+            if process.poll() is not None:
+                pytest.fail(f"Isolated headless Edge exited during startup ({process.returncode})")
+            try:
+                lines = (profile / "DevToolsActivePort").read_text(encoding="utf-8").splitlines()
+                port, browser_path = int(lines[0]), lines[1]
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=min(2, remaining),
+                )
+                try:
+                    connection.request("GET", "/json/list")
+                    response = connection.getresponse()
+                    if response.status != 200:
+                        raise OSError(f"DevTools returned HTTP {response.status}")
+                    targets = json.loads(response.read())
+                finally:
+                    connection.close()
+            except (OSError, http.client.HTTPException, ValueError, IndexError) as exc:
+                last_error = repr(exc)
+            else:
+                pages = [target for target in targets if target.get("type") == "page"]
+                if pages:
+                    break
+                last_error = "DevTools returned no page targets"
             time.sleep(0.05)
-        lines = (profile / "DevToolsActivePort").read_text().splitlines()
-        port, browser_path = int(lines[0]), lines[1]
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-        try:
-            connection.request("GET", "/json/list")
-            targets = json.loads(connection.getresponse().read())
-        finally:
-            connection.close()
-        pages = [target for target in targets if target.get("type") == "page"]
-        assert pages
+        else:
+            pytest.fail(f"Isolated headless Edge did not become ready: {last_error}")
         assert not close_idle_browser(profile)  # A live page must be preserved.
         assert process.poll() is None
 
