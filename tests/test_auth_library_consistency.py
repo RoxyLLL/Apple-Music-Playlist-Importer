@@ -350,9 +350,11 @@ def test_client_write_methods_raise_permission_error_on_auth_rejection():
     Verify that all library write and modification methods in AppleMusicClient raise PermissionError
     when upstream Apple API returns HTTP 401 or 403, instead of masking them as normal failed items.
     """
-    client = AppleMusicClient()
-    client.config.developer_token = "dev_token_123"
-    client.config.media_user_token = "user_token_123"
+    # A saved developer-token expiry on the host must not trigger a real refresh.
+    client = AppleMusicClient(Config(
+        developer_token="dev_token_123",
+        media_user_token="user_token_123",
+    ))
 
     for status_code in (401, 403):
         mock_resp = MagicMock()

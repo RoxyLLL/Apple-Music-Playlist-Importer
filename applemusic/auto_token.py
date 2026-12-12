@@ -128,8 +128,8 @@ class BrowserTokenCapturer:
 
     def cancel(self):
         """Cancel and terminate browser session."""
-        self._cancelled = True
         with self._lock:
+            self._cancelled = True
             self.state["active"] = False
             self.state["status"] = "cancelled"
             self.state["message"] = "自动登录已取消"
@@ -203,10 +203,13 @@ class BrowserTokenCapturer:
             return None
 
         with self._lock:
+            # Each login gets its own capturer. A queued job may already have
+            # been cancelled by the time its worker starts.
+            if self._cancelled:
+                return None
             self.state["active"] = True
             self.state["status"] = "starting"
             self.state["message"] = "正在唤起浏览器窗口并连接调试通道..."
-            self._cancelled = False
 
         self._prepare_profile_dir()
 
@@ -228,11 +231,14 @@ class BrowserTokenCapturer:
                 on_status("正在打开 Apple Music 网页登录窗口，请在弹出的浏览器中登录您的 Apple ID...")
 
             try:
-                self.proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
+                with self._lock:
+                    if self._cancelled:
+                        return None
+                    self.proc = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
                 atexit.register(self._force_cleanup_proc)
             except Exception as e:
                 msg = f"启动浏览器失败: {e}"
