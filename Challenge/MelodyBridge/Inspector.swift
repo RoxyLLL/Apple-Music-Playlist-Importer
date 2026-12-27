@@ -25,6 +25,8 @@ struct Inspector: View {
         if review {
             Label(Library.note, systemImage: "text.book.closed").font(.subheadline)
                 .padding(14).background(Color(rgb: 0xF2E6CB), in: RoundedRectangle(cornerRadius: 14))
+        } else if row.id == "rain" {
+            Text("Both songs scored 55. Your sleeve check added a title link worth 42 points for this session.").font(.subheadline).copyStyle()
         } else {
             Text(row.id == "road" ? "The exact title belongs to a different artist. Compare it with the translated release below." :
                     "Compare the candidates. Tap a recording to see how it scored.").font(.subheadline).copyStyle()

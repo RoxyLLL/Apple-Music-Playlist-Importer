@@ -89,11 +89,12 @@ enum Matcher {
         }
     }
 
-    static func score(_ source: Track, _ target: Track) -> Evidence {
+    static func score(_ source: Track, _ target: Track, learnedTitle: String? = nil) -> Evidence {
         let artist = related(source.artist, target.artist, in: Library.artists)
         let literal = !key(source.title).isEmpty && key(source.title) == key(target.title)
         // Only apply a translated title within the same artist's catalog.
-        let alias = artist && related(source.title, target.title, in: Library.aliases)
+        let learned = learnedTitle.map { key($0) == key(target.title) } ?? false
+        let alias = artist && (learned || related(source.title, target.title, in: Library.aliases))
         let gap = abs(source.seconds - target.seconds)
         let time = min(source.seconds, target.seconds) < 5 ? 0 :
             (gap <= 3 ? 15 : gap <= 6 ? 13 : gap <= 8 ? 6 : 0)
@@ -102,8 +103,8 @@ enum Matcher {
                         version: source.live == target.live ? 10 : -40)
     }
 
-    static func find(_ source: Track, in catalog: [Track]) -> Match {
-        let scored: [Evidence] = catalog.map { candidate in score(source, candidate) }
+    static func find(_ source: Track, in catalog: [Track], learnedTitle: String? = nil) -> Match {
+        let scored: [Evidence] = catalog.map { score(source, $0, learnedTitle: learnedTitle) }
         var ranked = scored.filter { $0.title > 0 || ($0.artist > 0 && $0.time > 0) }
         ranked.sort { left, right in
             if left.points == right.points { return left.id < right.id }
@@ -120,8 +121,17 @@ enum Matcher {
 }
 
 struct Session {
-    var choices: [String: Track] = [:]
-    func selected(_ row: Match) -> Track? { choices[row.id] ?? row.automatic }
+    private var titles: [String: String] = [:]
+    mutating func learn(_ track: Track, for row: Match) {
+        guard row.candidates.contains(where: { $0.track == track && $0.artist > 0 && $0.version > 0 })
+        else { return }
+        titles[row.id] = track.title
+    }
+    func resolved(_ row: Match) -> Match {
+        guard let title = titles[row.id] else { return row }
+        return Matcher.find(row.source, in: Library.catalog, learnedTitle: title)
+    }
+    func selected(_ row: Match) -> Track? { resolved(row).automatic }
     var remaining: [Match] { Library.matches.filter { selected($0) == nil } }
     var recovered: Int {
         Library.matches.filter { row in

@@ -2,7 +2,7 @@ import json
 import sys
 
 devices = json.load(sys.stdin)["devices"]
-for runtime in sorted(devices, reverse=True):
+for runtime in sorted(devices):
     if ".iOS-27-" in runtime:
         for device in devices[runtime]:
             if device["name"].startswith(sys.argv[1]) and "Duo" not in device["name"]:

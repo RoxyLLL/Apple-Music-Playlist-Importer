@@ -50,12 +50,13 @@ p{color:var(--muted);margin:14px 0 20px;line-height:1.52}
 <main></main>
 <script>
 const rows = __MATCH_DATA__;
+const taught=rows.pop(), original=rows[4];
 const main=document.querySelector('main'),back=document.querySelector('#back');
 const colors=['172e40 e96a45 ffd88b 426f78 1d4956 102d3c','215778 8ccbc5 fff0bc 367e93 235971 113553','443661 ec98a2 ffe0b0 90659c 593e74 292444','ef7436 ffce6b fff4c4 db7633 9b4229 52272a','295d5c b9d9ae ffeca7 649a7b 327566 143f42'];
 function sleeve(i){
  const c=colors[i].split(' '),x=[64,33,50,72,36][i];
  let art='<defs><linearGradient id="g'+i+'" x2="0" y2="76%"><stop stop-color="#'+c[0]+'"/><stop offset="1" stop-color="#'+c[1]+'"/></linearGradient></defs><path d="M0 0H100V100H0Z" fill="url(#g'+i+')"/>';
- for(let k=0;k<42;k++)art+='<circle cx="'+(k*71%103)*100/103+'" cy="'+(k*k*17+3)%51+'" r="'+(k%4?.2:.4)+'" fill="#fff9df"/>';
+ for(let k=0;k<42;k++)art+='<circle cx="'+(k*71%103)*100/103+'" cy="'+(k*k*7+k*19+3)%47+'" r="'+(k%4?.2:.4)+'" fill="#fff9df"/>';
  for(let k=0;k<5;k++)art+='<circle cx="'+x+'" cy="38" r="'+(18+k*3.1)+'" fill="'+(k?'none':'#'+c[2])+'" stroke="#'+c[2]+'" stroke-opacity=".35" stroke-width=".28"/>';
  for(let k=0;k<3;k++){
   let d='M0 100',p=(i+k)*2.3;
@@ -74,7 +75,7 @@ function go(next){
 }
 const chosen=r=>r.automatic||linked;
 function list(){
- let html=tag('Night Lines   /   05 tracks')+'<h1>'+(smart?(linked?'All tracks linked.':'One last song.'):'Titles can mislead.')+'</h1><div class="tabs">'+['Title only','With aliases'].map((t,i)=>'<button class="'+(smart===!!i?'active':'')+'" onclick="mode('+i+')">'+t+'</button>').join('')+'</div><p>'+(smart?(linked?'Your choices are in place. Tap a song to check the evidence.':'Known aliases restore two titles. One more needs a clue from the album sleeve.'):'Exact titles miss two songs and pick the wrong artist for “Moonlit Road”.')+'</p>';
+ let html=tag('Night Lines   /   05 tracks')+'<h1>'+(smart?(linked?'All tracks linked.':'One last song.'):'Titles can mislead.')+'</h1><div class="tabs">'+['Title only','With aliases'].map((t,i)=>'<button class="'+(smart===!!i?'active':'')+'" onclick="mode('+i+')">'+t+'</button>').join('')+'</div><p>'+(smart?(linked?'You taught the matcher a new title. Tap “After the Rain” to see how the tie was broken.':'Known aliases restore two titles. One more needs a clue from the album sleeve.'):'Exact titles miss two songs and pick the wrong artist for “Moonlit Road”.')+'</p>';
  rows.forEach((r,i)=>{
   const t=smart?chosen(r):r.exact,w=t&&t.artist!==r.source.artist&&!smart,change=t&&t.title!==r.source.title;
   const text=!t?(smart?'Review two candidates':'No exact title'):w?'Wrong artist · '+t.artist:change?'→ '+t.title:t.artist;
@@ -88,18 +89,18 @@ function select(i){pick=i;main.innerHTML=detail()}
 function confirmPick(){
  const t=rows[index].candidates[pick].track;
  if(!t.edition.endsWith('Track 07')){document.querySelector('#hint').hidden=false;return}
- linked=t;mode(1)
+ linked=t;rows[4]=taught;mode(1)
 }
 function detail(){
  const r=rows[index],s=r.source,e=r.candidates[pick],t=e.track;
  let html=tag(r.automatic?'Match evidence':'Sleeve detective')+'<div class="row">'+sleeve(index)+'<div><h2>'+s.title+'</h2>'+s.artist+' · '+duration(s)+'<small>'+s.edition+'</small></div></div>';
- html+=r.automatic?'<p>Compare the candidates. Tap a recording to see how it scored.</p>':'<p class="note">The Japanese sleeve lists “After the Rain” as track 07 on Platform Nine. The global edition kept the track order.</p>';
+ html+=r===taught?'<p>Both songs scored 55. Your sleeve check added a title link worth 42 points for this session.</p>':r.automatic?'<p>Compare the candidates. Tap a recording to see how it scored.</p>':'<p class="note">The Japanese sleeve lists “After the Rain” as track 07 on Platform Nine. The global edition kept the track order.</p>';
  r.candidates.forEach((a,i)=>{const t=a.track;html+='<button class="choice '+(i===pick?'active':'')+'" onclick="select('+i+')">'+(i===pick?'◉':'○')+'<div>'+t.title+'<small>'+t.artist+' · '+duration(t)+'<br>'+t.edition+'</small></div>'+Math.max(0,a.title+a.artist+a.time+a.version)+'</button>'});
  const labels=[e.title===42?'Translated title':e.title===45?'Same title':'No title link',e.artist===0?'Different artist':s.artist===t.artist?'Same artist':'Artist alias','Time gap · '+Math.abs(s.seconds-t.seconds)+'s',e.version<0?'Live / studio conflict':'Same version'];
  [e.title,e.artist,e.time,e.version].forEach((n,i)=>html+='<div class="spread '+(n>0?'good':'warn')+'">'+labels[i]+'<b>'+(n>0?'+':'')+n+'</b></div>');
  return html+(r.automatic?primary('Return with aliases','mode(1)'):'<p role="alert" class="warn" hidden id="hint">That’s track 02. Look for track 07 on the global edition.</p>'+primary('Link “'+t.title+'”','confirmPick()'));
 }
-function reset(){smart=false;linked=null;go('cover')}
+function reset(){smart=false;linked=null;rows[4]=original;go('cover')}
 function result(){go('result')}
 function save(){
  const a=document.createElement('a'); a.download='Night Lines.txt';

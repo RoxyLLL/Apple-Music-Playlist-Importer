@@ -14,6 +14,6 @@ model = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
 with ZipFile(build / "MelodyBridge-Review.zip", "w", ZIP_DEFLATED) as archive:
     for folder in ("MelodyBridge", "MelodyBridge.xcodeproj", "UITests"):
         for file in sorted((root / folder).rglob("*")):
-            if file.is_file() and file.suffix in (".swift", ".pbxproj", ".xcscheme"):
+            if file.is_file() and file.suffix in (".swift", ".pbxproj", ".xcscheme", ".png", ".json"):
                 archive.write(file, "MelodyBridge/" + file.relative_to(root).as_posix())
     archive.write(root / "Readme.txt", "MelodyBridge/Readme.txt")

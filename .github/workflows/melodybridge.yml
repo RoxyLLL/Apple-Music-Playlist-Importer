@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Generate preview data from the Swift matcher
@@ -23,7 +23,7 @@ jobs:
           swiftc MelodyBridge/Matching.swift Checks/main.swift -o build/check
           ./build/check build/matches.json
           python3 Checks/package.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: melodybridge-preview
           path: |
@@ -33,12 +33,16 @@ jobs:
 
   verify:
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     timeout-minutes: 20
     defaults:
       run:
         working-directory: Challenge
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check offline Swift matching
@@ -48,24 +52,30 @@ jobs:
           xcodebuild -version
           xcrun swiftc MelodyBridge/Matching.swift Checks/main.swift -o build/check
           ./build/check build/matches.json
-      - name: Run the app in an iPhone simulator
+      - name: Build app and UI tests
         run: |
           set -euo pipefail
-          device=$(xcrun simctl list devices available -j | python3 Checks/device.py iPhone)
+          device=$(xcrun simctl list devices available -j | python3 Checks/device.py ${{ matrix.device }})
+          echo "DEVICE_ID=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
-          xcodebuild test -scheme MelodyBridge -project MelodyBridge.xcodeproj \
+          xcodebuild build-for-testing -scheme MelodyBridge -project MelodyBridge.xcodeproj \
             -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-            -resultBundlePath build/iPhone.xcresult -quiet
+            -quiet
+      - name: Run offline journey on simulator
+        run: |
+          xcodebuild test-without-building -scheme MelodyBridge -project MelodyBridge.xcodeproj \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO \
+            -resultBundlePath build/Journey.xcresult
       - name: Collect screenshots
         if: always()
         run: |
-          if [ -d build/iPhone.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/iPhone.xcresult --output-path build/screens
+          if [ -d build/Journey.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/Journey.xcresult --output-path build/screens
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: melodybridge-check
+          name: melodybridge-${{ matrix.device }}
           path: |
             Challenge/build/screens/
             Challenge/build/matches.json

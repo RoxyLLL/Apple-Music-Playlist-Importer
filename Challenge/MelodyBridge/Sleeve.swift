@@ -36,7 +36,7 @@ struct Sleeve: View {
             let sun: CGFloat = [0.64, 0.33, 0.5, 0.72, 0.36][index % 5]
             for i in 0..<42 {
                 let x = CGFloat((i * 71) % 103) / 103
-                let y = CGFloat((i * i * 17 + 3) % 51) / 100
+                let y = CGFloat((i * i * 7 + i * 19 + 3) % 47) / 100
                 ctx.fill(disk(x, y, i % 4 == 0 ? 0.004 : 0.002), with: .color(.paper.opacity(0.85)))
             }
             for i in 1...4 {

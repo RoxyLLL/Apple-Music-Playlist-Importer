@@ -82,8 +82,8 @@ struct Journey: View {
                     case .cover: cover
                     case .list: playlist
                     case .detail(let i):
-                        Inspector(row: rows[i], index: i, selected: session.selected(rows[i])) { choice in
-                            if let choice { session.choices[rows[i].id] = choice }
+                        Inspector(row: session.resolved(rows[i]), index: i, selected: session.selected(rows[i])) { choice in
+                            if let choice { session.learn(choice, for: rows[i]) }
                             smart = true
                             page = .list
                         }
@@ -119,7 +119,7 @@ struct Journey: View {
             Text("Title only").tag(false)
             Text("With aliases").tag(true)
         }.pickerStyle(.segmented)
-        Text(smart ? (pending.isEmpty ? "Your choices are in place. Tap a song to check the evidence." :
+        Text(smart ? (pending.isEmpty ? "You taught the matcher a new title. Tap “After the Rain” to see how the tie was broken." :
             "Known aliases restore two titles. One more needs a clue from the album sleeve.") :
             "Exact titles miss two songs and pick the wrong artist for “Moonlit Road”.")
             .font(.subheadline).copyStyle()
