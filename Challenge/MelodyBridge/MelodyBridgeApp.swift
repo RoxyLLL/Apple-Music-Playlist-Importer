@@ -48,7 +48,7 @@ extension View {
     }
 }
 
-enum Page: Equatable { case cover, list, detail(Int), result }
+enum Page: Hashable { case cover, list, detail(Int), result }
 
 struct Journey: View {
     @State private var page: Page = .cover

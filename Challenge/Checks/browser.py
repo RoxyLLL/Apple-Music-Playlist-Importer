@@ -32,7 +32,7 @@ with sync_playwright() as client:
         click("Link “Clear Skies”")
         click("After the Rain")
         assert page.get_by_text("Translated title").is_visible()
-        assert page.get_by_text("97", exact=True).is_visible()
+        assert page.locator(".choice.active").inner_text().strip().endswith("97")
         click("Return with aliases")
         click("See the restored playlist")
         click("How it works")
