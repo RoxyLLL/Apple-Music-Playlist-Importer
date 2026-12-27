@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MelodyBridge · Offline preview</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e2d;--paper:#f8f5ec;--muted:#536462;--rust:#a3361a;--pine:#116956;--line:#dcded4}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.45 'Segoe UI',system-ui,sans-serif}
+button{font:inherit;font-weight:600;cursor:pointer;color:inherit;background:none;border:0;padding:0;text-align:left}
+button:focus-visible{outline:3px solid #b24729;outline-offset:3px}
+button:hover{filter:brightness(1.14)}
+header,.nav,.row,.spread,.primary,.choice{display:flex;align-items:center;gap:14px}
+header{border-bottom:1px solid var(--line);justify-content:center}
+.nav{width:min(1000px,92%);height:72px;font-size:20px;letter-spacing:-.6px}
+.nav strong{flex:1}
+.nav svg{color:var(--rust)}
+.nav button{font-size:15px;min-height:42px}
+main{padding:38px 24px 60px;max-width:650px;margin:auto}
+main.cover{max-width:1060px;display:grid;grid-template-columns:1.16fr 1fr;align-items:center;gap:6%;min-height:calc(100dvh - 74px)}
+small{font-size:14px;color:var(--muted);display:block;font-weight:400}
+.eyebrow{color:var(--rust);text-transform:uppercase;font:700 13px/1.4 Consolas,monospace;letter-spacing:2px}
+h1,h2{font-family:Georgia,serif;font-size:clamp(36px,4.2vw,54px);letter-spacing:-.045em;line-height:1.03;margin:14px 0 18px}
+h2{font-size:31px;margin:0 0 4px}
+.cover h1{font-size:clamp(52px,6.5vw,78px)}
+p{color:var(--muted);margin:14px 0 20px;line-height:1.52}
+.cover p{max-width:395px;font-size:18px}
+.primary{padding:16px 23px;border-radius:40px;justify-content:space-between;background:var(--ink);color:var(--paper);width:100%;margin:22px 0 14px;font-size:17px}
+.primary span{font-size:24px;line-height:1}
+.vinyl{position:relative;aspect-ratio:1.45;filter:drop-shadow(3px 14px 12px #0d2d332e)}
+.vinyl:before{content:'';position:absolute;right:0;height:100%;aspect-ratio:1;background:radial-gradient(circle,var(--paper) 3%,#ff683e 3.2% 26%,transparent 26.3%),repeating-radial-gradient(circle,#132628 0 3px,#395152 4px,#172e2d 5px 7px);border-radius:50%}
+.vinyl svg{position:relative;height:100%;display:block;border-radius:5px;box-shadow:5px 1px 12px #08181755}
+.vinyl:after{content:'MV   /   05';position:absolute;top:5%;left:4%;color:#fff8dc;letter-spacing:3px;font:bold 12px monospace}
+.tabs{background:#e6e6dc;padding:4px;display:flex;border-radius:14px}
+.tabs button{flex:1;padding:8px;text-align:center;border-radius:10px}
+.active{background:white;box-shadow:0 2px 4px #112c2e15}
+.row{width:100%;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
+.row:hover{background:#f0eee4}
+.row svg{width:50px;flex-shrink:0;border-radius:5px}
+.row div,.choice div{flex:1}
+.warn{color:var(--rust)}.good{color:var(--pine)}
+.note{padding:14px 16px;background:#f2e6cb;border-radius:12px;color:var(--ink)}
+.choice{width:100%;padding:12px 15px;border:1px solid var(--line);border-radius:14px;background:#fff9;margin:10px 0}
+.choice.active{border:1px solid var(--pine);background:#e1ede4}
+.spread{justify-content:space-between;margin:6px 0;font-variant-numeric:tabular-nums}
+.link{display:block;text-decoration:underline;text-underline-offset:4px;padding:10px 0}
+@media(max-width:760px){.nav{height:58px;font-size:18px}main.cover{display:block;max-width:490px;min-height:auto}.vinyl{max-width:340px;margin:0 auto 29px}.cover p{font-size:16px}main{padding:26px 21px 35px}.cover h1{font-size:50px}.cover small{font-size:12px}.row{gap:11px;font-size:16px}.row svg{width:44px}.row small{font-size:13px}h2{font-size:26px}}
+</style>
+<header><div class="nav"><button id="back" aria-label="Back">←</button><svg width="26" height="30" viewBox="0 0 26 30"><path d="M2 12v6m5-12v18m6-22v26m6-20v14m5-10v6" stroke="currentColor" fill="none" stroke-width="2.8" stroke-linecap="round"/></svg><strong>MelodyBridge</strong><button id="info">How it works</button></div></header>
+<main></main>
+<script>
+const rows = __MATCH_DATA__;
+const main=document.querySelector('main'),back=document.querySelector('#back');
+const colors=['172e40 e96a45 ffd88b 426f78 1d4956 102d3c','215778 8ccbc5 fff0bc 367e93 235971 113553','443661 ec98a2 ffe0b0 90659c 593e74 292444','ef7436 ffce6b fff4c4 db7633 9b4229 52272a','295d5c b9d9ae ffeca7 649a7b 327566 143f42'];
+function sleeve(i){
+ const c=colors[i].split(' '),x=[64,33,50,72,36][i];
+ let art='<defs><linearGradient id="g'+i+'" x2="0" y2="76%"><stop stop-color="#'+c[0]+'"/><stop offset="1" stop-color="#'+c[1]+'"/></linearGradient></defs><path d="M0 0H100V100H0Z" fill="url(#g'+i+')"/>';
+ for(let k=0;k<42;k++)art+='<circle cx="'+(k*71%103)*100/103+'" cy="'+(k*k*17+3)%51+'" r="'+(k%4?.2:.4)+'" fill="#fff9df"/>';
+ for(let k=0;k<5;k++)art+='<circle cx="'+x+'" cy="38" r="'+(18+k*3.1)+'" fill="'+(k?'none':'#'+c[2])+'" stroke="#'+c[2]+'" stroke-opacity=".35" stroke-width=".28"/>';
+ for(let k=0;k<3;k++){
+  let d='M0 100',p=(i+k)*2.3;
+  for(let j=0;j<=60;j++)d+='L'+j*100/60+' '+(52+11*k+7.5*Math.sin(j*8/60+p)+2.4*Math.sin(j*19/60-p));
+  art+='<path fill="#'+c[3+k]+'" d="'+d+'L100 100Z"/>';
+ }
+ return '<svg aria-hidden="true" viewBox="0 0 100 100">'+art+'<path fill="#'+c[2]+'" d="M58 68C112 81 34 85 17 100H53C50 88 113 81 58 68"/></svg>';
+}
+const duration=t=>Math.floor(t.seconds/60)+':'+String(t.seconds%60).padStart(2,'0');
+const primary=(text,action)=>'<button class="primary" onclick="'+action+'">'+text+'<span>→</span></button>';
+const tag=text=>'<div class="eyebrow">'+text+'</div>';
+let page='cover',smart=false,linked=null,index=0,pick=0,prior;
+function go(next){
+ page=next;back.hidden=page==='cover';main.className=page==='cover'?'cover':'';
+ main.innerHTML=views[page]();window.scrollTo(0,0);
+}
+const chosen=r=>r.automatic||linked;
+function list(){
+ let html=tag('Night Lines   /   05 tracks')+'<h1>'+(smart?(linked?'All tracks linked.':'One last song.'):'Titles can mislead.')+'</h1><div class="tabs">'+['Title only','With aliases'].map((t,i)=>'<button class="'+(smart===!!i?'active':'')+'" onclick="mode('+i+')">'+t+'</button>').join('')+'</div><p>'+(smart?(linked?'Your choices are in place. Tap a song to check the evidence.':'Known aliases restore two titles. One more needs a clue from the album sleeve.'):'Exact titles miss two songs and pick the wrong artist for “Moonlit Road”.')+'</p>';
+ rows.forEach((r,i)=>{
+  const t=smart?chosen(r):r.exact,w=t&&t.artist!==r.source.artist&&!smart,change=t&&t.title!==r.source.title;
+  const text=!t?(smart?'Review two candidates':'No exact title'):w?'Wrong artist · '+t.artist:change?'→ '+t.title:t.artist;
+  html+='<button class="row" onclick="inspect('+i+')">'+sleeve(i)+'<div>'+r.source.title+'<small class="'+(!t||w?'warn':change?'good':'')+'">'+text+'</small></div><span class="'+(!t||w?'warn':'good')+'">'+(!t||w?'ⓘ':'✓')+'</span> ›</button>';
+ });
+ return html+(!smart?primary('Try artist & title aliases','mode(1)'):linked?primary('See the restored playlist','result()'):primary('Find the missing song','inspect(4)'));
+}
+function mode(v){smart=!!v;go('list')}
+function inspect(i){index=i;const r=rows[i];pick=Math.max(0,r.candidates.findIndex(c=>c.track.id===chosen(r)?.id));go('detail')}
+function select(i){pick=i;main.innerHTML=detail()}
+function confirmPick(){
+ const t=rows[index].candidates[pick].track;
+ if(!t.edition.endsWith('Track 07')){document.querySelector('#hint').hidden=false;return}
+ linked=t;mode(1)
+}
+function detail(){
+ const r=rows[index],s=r.source,e=r.candidates[pick],t=e.track;
+ let html=tag(r.automatic?'Match evidence':'Sleeve detective')+'<div class="row">'+sleeve(index)+'<div><h2>'+s.title+'</h2>'+s.artist+' · '+duration(s)+'<small>'+s.edition+'</small></div></div>';
+ html+=r.automatic?'<p>Compare the candidates. Tap a recording to see how it scored.</p>':'<p class="note">The Japanese sleeve lists “After the Rain” as track 07 on Platform Nine. The global edition kept the track order.</p>';
+ r.candidates.forEach((a,i)=>{const t=a.track;html+='<button class="choice '+(i===pick?'active':'')+'" onclick="select('+i+')">'+(i===pick?'◉':'○')+'<div>'+t.title+'<small>'+t.artist+' · '+duration(t)+'<br>'+t.edition+'</small></div>'+Math.max(0,a.title+a.artist+a.time+a.version)+'</button>'});
+ const labels=[e.title===42?'Translated title':e.title===45?'Same title':'No title link',e.artist===0?'Different artist':s.artist===t.artist?'Same artist':'Artist alias','Time gap · '+Math.abs(s.seconds-t.seconds)+'s',e.version<0?'Live / studio conflict':'Same version'];
+ [e.title,e.artist,e.time,e.version].forEach((n,i)=>html+='<div class="spread '+(n>0?'good':'warn')+'">'+labels[i]+'<b>'+(n>0?'+':'')+n+'</b></div>');
+ return html+(r.automatic?primary('Return with aliases','mode(1)'):'<p role="alert" class="warn" hidden id="hint">That’s track 02. Look for track 07 on the global edition.</p>'+primary('Link “'+t.title+'”','confirmPick()'));
+}
+function reset(){smart=false;linked=null;go('cover')}
+function result(){go('result')}
+function save(){
+ const a=document.createElement('a'); a.download='Night Lines.txt';
+ a.href=URL.createObjectURL(new Blob([rows.map(r=>r.source.title+' → '+chosen(r).title+' — '+chosen(r).artist+' ['+duration(chosen(r))+']').join('\n')],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+const views={
+ cover:()=>'<div class="vinyl">'+sleeve(0)+'</div><div>'+tag('Side A   /   05 tracks')+'<h1>One song,<br>two names.</h1><p>You moved a playlist across borders. “Moonlit Road” is still there, but the recording you loved has a different name. Can you find it?</p>'+primary('Check my playlist','mode(0)')+'<small>Fictional releases · English translations · Offline</small></div>',
+ list,detail,
+ result:()=>tag('Side B   /   Night Lines')+'<h1>Five songs.<br>Still yours.</h1><p>3 songs had different titles. Artist credits, timing and your sleeve note brought them back.</p>'+rows.map((r,i)=>'<div class="row">'+sleeve(i)+'<div><b>'+chosen(r).title+'</b><small>'+(chosen(r).title===r.source.title?r.source.artist:'From “'+r.source.title+'”')+'</small></div>'+duration(chosen(r))+'</div>').join('')+'<button class="link" onclick="save()">Save track list</button>'+primary('Start over','reset()'),
+ info:()=>tag('Field notes')+'<h1>What counts as a match?</h1><p>This Windows preview uses results computed by the Swift matcher on five fictional songs. The iOS app calculates them locally.</p><p>Title only picks the first identical title. The second pass checks known title and artist aliases, ignoring accents and punctuation.</p><p>Titles earn 45 points, or 42 for a known translation by the same artist. Matching credits add 30. Timing adds up to 15. Matching versions add 10. A live/studio conflict costs 40.</p><p>Automatic links need matching credits, title evidence, a compatible edition, a time gap of at most six seconds and a lead of at least eight points. Scores measure evidence, not probability.</p>'+primary('Done','go(prior)')
+};
+back.onclick=()=>go(page==='info'?prior:page==='list'?'cover':'list');
+document.querySelector('#info').onclick=()=>{if(page!=='info'){prior=page;go('info')}else go(prior)};
+go('cover');
+</script></html>

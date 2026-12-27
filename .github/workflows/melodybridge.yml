@@ -9,6 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate preview data from the Swift matcher
+        working-directory: Challenge
+        run: |
+          mkdir -p build
+          swiftc MelodyBridge/Matching.swift Checks/main.swift -o build/check
+          ./build/check build/matches.json
+          python3 Checks/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melodybridge-preview
+          path: |
+            Challenge/build/MelodyBridge-Preview.html
+            Challenge/build/matches.json
+          retention-days: 7
+
   verify:
     runs-on: xcode-27
     timeout-minutes: 20
