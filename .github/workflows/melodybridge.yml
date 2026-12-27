@@ -1,0 +1,50 @@
+name: MelodyBridge simulator
+on:
+  push:
+    branches: ['codex/melodybridge-ssc-2027']
+    paths: ['Challenge/**', '.github/workflows/melodybridge.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Challenge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check offline Swift matching
+        run: |
+          set -eu
+          mkdir -p build
+          xcodebuild -version
+          xcrun swiftc MelodyBridge/Matching.swift Checks/main.swift -o build/check
+          ./build/check build/matches.json
+      - name: Run the app in an iPhone simulator
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 Checks/device.py iPhone)
+          xcrun simctl boot "$device"
+          xcodebuild test -scheme MelodyBridge -project MelodyBridge.xcodeproj \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -resultBundlePath build/iPhone.xcresult -quiet
+      - name: Collect screenshots
+        if: always()
+        run: |
+          if [ -d build/iPhone.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/iPhone.xcresult --output-path build/screens
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: melodybridge-check
+          path: |
+            Challenge/build/screens/
+            Challenge/build/matches.json
+          retention-days: 7
