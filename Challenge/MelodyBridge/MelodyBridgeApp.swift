@@ -114,7 +114,7 @@ struct Journey: View {
     @ViewBuilder private var playlist: some View {
         let pending = session.remaining
         Eyebrow("Night Lines   /   05 tracks")
-        Text(smart ? (pending.isEmpty ? "All tracks linked." : "One needs your ear.") : "Titles can mislead.").heading(31)
+        Text(smart ? (pending.isEmpty ? "All tracks linked." : "One last song.") : "Titles can mislead.").heading(31)
         Picker("Matching method", selection: $smart) {
             Text("Title only").tag(false)
             Text("With aliases").tag(true)

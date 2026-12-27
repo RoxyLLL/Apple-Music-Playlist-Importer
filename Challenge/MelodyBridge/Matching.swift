@@ -103,9 +103,12 @@ enum Matcher {
     }
 
     static func find(_ source: Track, in catalog: [Track]) -> Match {
-        let ranked = catalog.map { score(source, $0) }
-            .filter { $0.title > 0 || ($0.artist > 0 && $0.time > 0) }
-            .sorted { $0.points == $1.points ? $0.id < $1.id : $0.points > $1.points }
+        let scored: [Evidence] = catalog.map { candidate in score(source, candidate) }
+        var ranked = scored.filter { $0.title > 0 || ($0.artist > 0 && $0.time > 0) }
+        ranked.sort { left, right in
+            if left.points == right.points { return left.id < right.id }
+            return left.points > right.points
+        }
         let exact = catalog.first { !$0.title.isEmpty && $0.title == source.title }
         var automatic: Track?
         if let best = ranked.first, best.safe,
